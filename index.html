@@ -396,13 +396,14 @@ function vMangel(app){const a=ALL.find(x=>x.id===view.id);if(!a)return go({v:'ho
  <label class="f">Status<select class="in" id="sta">${ST.map(x=>`<option${x===work.status?' selected':''}>${x}</option>`).join('')}</select></label></div>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${[7,14,30].map(d=>`<button class="btn" data-d="${d}" type="button" style="min-height:40px;font-size:14px">+${d} Tage</button>`).join('')}</div>
  <label class="mbt"><input type="checkbox" id="mbt"${work.fristTyp==='mbt'?' checked':''}>${MBT}</label>
- <label class="f">Fotos</label><div class="pick"><label class="btn">Kamera<input type="file" id="cam" accept="image/*" capture="environment" aria-label="Foto mit Kamera aufnehmen"></label><label class="btn">Aus Galerie<input type="file" id="gal" accept="image/*" multiple aria-label="Fotos aus Galerie wählen"></label></div><div class="photos" id="ph"></div>
+ <label class="f" id="phl">Fotos</label><div class="pick" id="pick"><label class="btn">Kamera<input type="file" id="cam" accept="image/*" capture="environment" aria-label="Foto mit Kamera aufnehmen"></label><label class="btn">Aus Galerie<input type="file" id="gal" accept="image/*" multiple aria-label="Fotos aus Galerie wählen"></label></div><div class="photos" id="ph"></div>
  ${neu?'':'<button class="btn del" id="delM" type="button" style="margin-top:22px">Mangel löschen</button>'}`;
- const drawPh=()=>{$('#ph').innerHTML=work.fotos.map((f,i)=>`<figure><img src="${f.src}" alt="Foto ${i+1}"><button type="button" data-x="${i}" aria-label="Foto entfernen">×</button><button type="button" class="pen" data-pen="${i}" aria-label="Im Foto zeichnen">✎</button></figure>`).join('');
+ const MAXF=5;const drawPh=()=>{const n=work.fotos.length;$('#phl').textContent=`Fotos (${n} von ${MAXF})`;$('#pick').style.display=n>=MAXF?'none':'';$('#ph').innerHTML=work.fotos.map((f,i)=>`<figure><img src="${f.src}" alt="Foto ${i+1}"><button type="button" data-x="${i}" aria-label="Foto entfernen">×</button><button type="button" class="pen" data-pen="${i}" aria-label="Im Foto zeichnen">✎</button></figure>`).join('');
   $('#ph').querySelectorAll('[data-pen]').forEach(b=>b.onclick=()=>editPhoto(work.fotos[+b.dataset.pen],drawPh));
   $('#ph').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{work.fotos.splice(+b.dataset.x,1);drawPh()})};
  const addFiles=async e=>{const fl=[...(e.target.files||[])];e.target.value='';if(!fl.length)return;toast(fl.length>1?fl.length+' Fotos werden verarbeitet …':'Foto wird verarbeitet …');let ok=0,bad=0;
-  for(const f of fl){try{work.fotos.push(await shrink(f));ok++}catch(x){bad++}}drawPh();if(ok===1)editPhoto(work.fotos[work.fotos.length-1],drawPh);
+  const frei=MAXF-work.fotos.length,zuviel=Math.max(0,fl.length-frei);for(const f of fl.slice(0,Math.max(0,frei))){try{work.fotos.push(await shrink(f));ok++}catch(x){bad++}}drawPh();if(ok===1)editPhoto(work.fotos[work.fotos.length-1],drawPh);
+  if(zuviel){toast(`Maximal ${MAXF} Fotos pro Mangel. ${ok} hinzugefügt, ${zuviel} nicht übernommen.`,4000);return}
   toast(bad?(ok?ok+' Foto(s) hinzugefügt, '+bad+' nicht lesbar':'Foto nicht lesbar ('+(fl[0].type||'unbekanntes Format')+')'):(ok>1?ok+' Fotos hinzugefügt':'Foto hinzugefügt'))};
  $('#cam').onchange=addFiles;$('#gal').onchange=addFiles;
  drawPh();
