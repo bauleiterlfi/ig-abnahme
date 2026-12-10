@@ -65,6 +65,17 @@ dialog{border:1px solid var(--ink);background:var(--bg);color:var(--ink);max-wid
 #pins{position:absolute;inset:0;pointer-events:none}
 .pin{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2px solid #fff;color:#fff;font:700 13px/26px Arial,sans-serif;text-align:center;pointer-events:auto;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.5);padding:0}
 .pin.offen{background:#c62828}.pin.behoben{background:#1f5fbf}.pin.abgenommen{background:#777}.pin.tmp{background:#111;animation:pulse 1s ease-in-out infinite alternate}
+#ed{position:fixed;inset:0;z-index:70;background:#111;display:none;flex-direction:column}#ed.on{display:flex}
+.edtop,.edbot{display:flex;gap:8px;align-items:center;padding:8px 10px;background:#111;color:#fff;flex-wrap:wrap}.edtop{padding-top:calc(8px + env(safe-area-inset-top))}.edbot{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+.edtop b{flex:1;font:400 17px/1.2 "Century Gothic",Questrial,sans-serif}
+.edbot button,.edtop button{min-height:44px;min-width:44px;padding:0 14px;border:1px solid #fff;background:#111;color:#fff;font-size:15px;cursor:pointer}
+.edbot .sw{width:44px;padding:0;border-radius:50%;border:2px solid #555}.edbot .sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px #111 inset}
+.edbot [data-tool][aria-pressed=true]{background:#fff;color:#111}
+.edbot .pri,.edtop .pri{background:#fff;color:#111}
+.eda{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+.eda canvas{max-width:100%;max-height:100%;touch-action:none;background:#fff}
+.photos .pen{left:4px;right:auto;font-size:15px}
+.mbt{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border:1px solid var(--rule);cursor:pointer;font-size:15px;min-height:48px}.mbt input{width:22px;height:22px;flex:none}
 @keyframes pulse{to{box-shadow:0 0 0 8px rgba(17,17,17,.25)}}
 .pvhint{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(17,17,17,.82);color:#fff;font-size:13px;padding:6px 12px;pointer-events:none;white-space:nowrap}
 .pvload{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#555;font-size:14px;text-align:center;padding:20px}
@@ -93,6 +104,7 @@ dialog{border:1px solid var(--ink);background:var(--bg);color:var(--ink);max-wid
   <div class="pvtop"><div class="t" id="pvt"></div><button type="button" id="pvm" aria-label="Verkleinern">−</button><button type="button" id="pvp" aria-label="Vergrössern">+</button><button type="button" id="pvf" aria-label="Ganzen Plan zeigen" style="font-size:13px">▢</button></div>
   <div class="pva" id="pva"><div class="pvload" id="pvl">Plan wird geladen …</div><img id="pvi" alt=""><div id="pins"></div><div class="pvhint" id="pvh">Auf die Stelle des Mangels tippen</div></div>
 </div>
+<div id="ed" aria-label="Foto bearbeiten"><div class="edtop"><b>Im Foto markieren</b><button type="button" id="edx">Abbrechen</button><button type="button" class="pri" id="edok">Übernehmen</button></div><div class="eda" id="eda"><canvas id="edc"></canvas></div><div class="edbot"><button type="button" class="sw" data-col="#e01b1b" style="background:#e01b1b" aria-label="Rot" aria-pressed="true"></button><button type="button" class="sw" data-col="#ffd400" style="background:#ffd400" aria-label="Gelb" aria-pressed="false"></button><button type="button" class="sw" data-col="#1f5fbf" style="background:#1f5fbf" aria-label="Blau" aria-pressed="false"></button><button type="button" data-tool="frei" aria-pressed="true">Stift</button><button type="button" data-tool="kreis" aria-pressed="false">Kreis</button><button type="button" data-tool="pfeil" aria-pressed="false">Pfeil</button><button type="button" id="edu">Zurück</button></div></div>
 <div class="bar" id="bar" hidden><div class="in2" id="barin"></div></div>
 <dialog id="dlg"><div id="dlgt" style="margin-bottom:14px"></div><div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap" id="dlgb"><button class="btn" id="dlgn" type="button">Abbrechen</button><button class="btn pri" id="dlgy" type="button">OK</button></div></dialog>
 <div class="toast" id="toast" role="status"></div>
@@ -120,6 +132,8 @@ const pad=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const dch=s=>{if(!s)return'';const[y,m,d]=s.split('-');return d+'.'+m+'.'+y};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const MBT='Mängelbehebungstag nach Bauvollendung';
+const fristTxt=m=>m.fristTyp==='mbt'?MBT:(m.frist?'Frist '+dch(m.frist):'ohne Frist');
 const code=b=>(String(b||'').match(/^\d{3}/)||[''])[0];
 const city=a=>{const m=String(a||'').match(/\d{4}\s+(.+)$/);return m?m[1]:''};
 let ALL=[],PRJ=[],PLM=[],dbh=null,MEM=false,view={v:'home'};
@@ -289,7 +303,7 @@ function vAbn(app){const a=ALL.find(x=>x.id===view.id);if(!a)return go({v:'home'
  <h2>Mangel im Plan erfassen</h2>
  ${ges.length?`<div class="gs">${ges.map(({g})=>{const n=ms.filter(m=>m.plan&&m.plan.g===g).length;return`<button type="button" data-g="${esc(g)}">${esc(g)}${n?`<i>${n}</i>`:''}</button>`}).join('')}</div><p class="note" style="margin-top:8px">Geschoss oder Fassade wählen, dann im Plan auf die Stelle tippen.</p>`:`<p class="ucn">Für dieses Projekt sind noch keine Pläne geladen (Projekt › Pläne / Daten laden).</p>`}
  <h2>Mängel (${ms.length})</h2>
- ${ms.length?`<ul class="list">${ms.map((m,i)=>`<li><button class="row" data-m="${m.id}" type="button"><span class="nr" style="width:40px;font-size:20px">${i+1}</span><span class="t"><b>${esc(m.ort||'Ort fehlt')}</b><small>${esc((m.text||'').slice(0,90))}${(m.text||'').length>90?' …':''}</small><small>${m.plan?'Plan '+esc(m.plan.g)+' · ':''}${m.frist?'Frist '+dch(m.frist):'ohne Frist'}${m.fotos&&m.fotos.length?' · '+m.fotos.length+' Foto'+(m.fotos.length>1?'s':''):''}</small></span><span class="chip s-${m.status}">${m.status}</span></button></li>`).join('')}</ul>`:'<p class="empty" style="padding:12px 0">Keine Mängel erfasst.</p>'}
+ ${ms.length?`<ul class="list">${ms.map((m,i)=>`<li><button class="row" data-m="${m.id}" type="button"><span class="nr" style="width:40px;font-size:20px">${i+1}</span><span class="t"><b>${esc(m.ort||'Ort fehlt')}</b><small>${esc((m.text||'').slice(0,90))}${(m.text||'').length>90?' …':''}</small><small>${m.plan?'Plan '+esc(m.plan.g)+' · ':''}${esc(fristTxt(m))}${m.fotos&&m.fotos.length?' · '+m.fotos.length+' Foto'+(m.fotos.length>1?'s':''):''}</small></span><span class="chip s-${m.status}">${m.status}</span></button></li>`).join('')}</ul>`:'<p class="empty" style="padding:12px 0">Keine Mängel erfasst.</p>'}
  <button class="btn" id="addm" type="button" style="margin-top:12px;width:100%">+ Mangel ohne Plan erfassen</button>
  <h2>Ergebnis</h2>
  <select class="in" id="erg">${ERG.map(x=>`<option${x===a.ergebnis?' selected':''}>${x}</option>`).join('')}</select>
@@ -378,27 +392,52 @@ function vMangel(app){const a=ALL.find(x=>x.id===view.id);if(!a)return go({v:'ho
  ${work.plan?`<div class="uc" style="display:flex;gap:10px;align-items:center;justify-content:space-between"><span><b style="font-size:15px">Im Plan: ${esc(work.plan.g)}</b><br><span class="mut" style="font-size:13px">${pl?'Plan '+esc(pl.nr)+' '+esc(pl.t):''}</span></span>${pl?'<button class="btn" id="shp" type="button" style="min-height:40px;font-size:14px;margin:0">Im Plan zeigen</button>':''}</div>`:''}
  <label class="f">Ort (Geschoss, Wohnung, Raum, Bauteil)<input class="in" id="ort" list="dl-ort" value="${esc(work.ort)}" placeholder="z. B. 2.OG Whg. 2.1, Bad, Fenster F3"></label>
  <label class="f">Beschreibung<textarea class="in" id="txt" placeholder="Was ist mangelhaft, was ist zu tun?">${esc(work.text)}</textarea></label>
- <div class="g2"><label class="f">Frist zur Behebung<input class="in" type="date" id="fri" value="${esc(work.frist)}"></label>
+ <div class="g2"><label class="f">Frist zur Behebung<input class="in" type="date" id="fri" value="${esc(work.frist)}"${work.fristTyp==='mbt'?' disabled':''}></label>
  <label class="f">Status<select class="in" id="sta">${ST.map(x=>`<option${x===work.status?' selected':''}>${x}</option>`).join('')}</select></label></div>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${[7,14,30].map(d=>`<button class="btn" data-d="${d}" type="button" style="min-height:40px;font-size:14px">+${d} Tage</button>`).join('')}</div>
+ <label class="mbt"><input type="checkbox" id="mbt"${work.fristTyp==='mbt'?' checked':''}>${MBT}</label>
  <label class="f">Fotos</label><div class="pick"><label class="btn">Kamera<input type="file" id="cam" accept="image/*" capture="environment" aria-label="Foto mit Kamera aufnehmen"></label><label class="btn">Aus Galerie<input type="file" id="gal" accept="image/*" multiple aria-label="Fotos aus Galerie wählen"></label></div><div class="photos" id="ph"></div>
  ${neu?'':'<button class="btn del" id="delM" type="button" style="margin-top:22px">Mangel löschen</button>'}`;
- const drawPh=()=>{$('#ph').innerHTML=work.fotos.map((f,i)=>`<figure><img src="${f.src}" alt="Foto ${i+1}"><button type="button" data-x="${i}" aria-label="Foto entfernen">×</button></figure>`).join('');
+ const drawPh=()=>{$('#ph').innerHTML=work.fotos.map((f,i)=>`<figure><img src="${f.src}" alt="Foto ${i+1}"><button type="button" data-x="${i}" aria-label="Foto entfernen">×</button><button type="button" class="pen" data-pen="${i}" aria-label="Im Foto zeichnen">✎</button></figure>`).join('');
+  $('#ph').querySelectorAll('[data-pen]').forEach(b=>b.onclick=()=>editPhoto(work.fotos[+b.dataset.pen],drawPh));
   $('#ph').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{work.fotos.splice(+b.dataset.x,1);drawPh()})};
  const addFiles=async e=>{const fl=[...(e.target.files||[])];e.target.value='';if(!fl.length)return;toast(fl.length>1?fl.length+' Fotos werden verarbeitet …':'Foto wird verarbeitet …');let ok=0,bad=0;
-  for(const f of fl){try{work.fotos.push(await shrink(f));ok++}catch(x){bad++}}drawPh();
+  for(const f of fl){try{work.fotos.push(await shrink(f));ok++}catch(x){bad++}}drawPh();if(ok===1)editPhoto(work.fotos[work.fotos.length-1],drawPh);
   toast(bad?(ok?ok+' Foto(s) hinzugefügt, '+bad+' nicht lesbar':'Foto nicht lesbar ('+(fl[0].type||'unbekanntes Format')+')'):(ok>1?ok+' Fotos hinzugefügt':'Foto hinzugefügt'))};
  $('#cam').onchange=addFiles;$('#gal').onchange=addFiles;
  drawPh();
- app.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const base=new Date((a.datum||today())+'T12:00');base.setDate(base.getDate()+ +b.dataset.d);$('#fri').value=base.getFullYear()+'-'+pad(base.getMonth()+1)+'-'+pad(base.getDate())});
+ $('#mbt').onchange=e=>{$('#fri').disabled=e.target.checked;if(e.target.checked)$('#fri').value=''};
+ app.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{$('#mbt').checked=false;$('#fri').disabled=false;const base=new Date((a.datum||today())+'T12:00');base.setDate(base.getDate()+ +b.dataset.d);$('#fri').value=base.getFullYear()+'-'+pad(base.getMonth()+1)+'-'+pad(base.getDate())});
  if($('#shp'))$('#shp').onclick=()=>go(neu?{v:'plan',id:a.id,g:work.plan.g}:{v:'plan',id:a.id,g:work.plan.g,focus:m.id});
  if(!neu)$('#delM').onclick=async()=>{if(await ask('Diesen Mangel mit Fotos löschen?','Löschen')){a.maengel=a.maengel.filter(x=>x.id!==m.id);await save(a);go(view.from?{v:'plan',id:a.id,g:view.from}:{v:'abn',id:a.id})}};
- const store=async(next)=>{work.ort=$('#ort').value.trim().replace(/,$/,'');work.text=$('#txt').value.trim();work.frist=$('#fri').value;work.status=$('#sta').value;
+ const store=async(next)=>{work.ort=$('#ort').value.trim().replace(/,$/,'');work.text=$('#txt').value.trim();work.fristTyp=$('#mbt').checked?'mbt':'';work.frist=work.fristTyp?'':$('#fri').value;work.status=$('#sta').value;
   if(!work.text&&!work.fotos.length&&(!work.ort||work.ort===(work.plan&&work.plan.g))){toast('Beschreibung oder Foto erfassen');return}
   a.maengel=a.maengel||[];const i=a.maengel.findIndex(x=>x.id===work.id);if(i<0)a.maengel.push(work);else a.maengel[i]=work;await save(a);toast('Mangel '+nr+' gespeichert');
   if(view.from&&!next)go({v:'plan',id:a.id,g:view.from});else go(next&&!view.from?{v:'mangel',id:a.id,m:null}:{v:'abn',id:a.id})};
  bar(view.from?[{t:'Speichern',c:'pri',f:()=>store(false)}]:[{t:'Speichern',c:'pri',f:()=>store(false)},{t:'+ Nächster',f:()=>store(true)}]);
  if(neu)setTimeout(()=>{const o=$('#ort');o.focus();o.setSelectionRange(o.value.length,o.value.length)},60)}
+
+/* ---------- Foto markieren (Stift, Kreis, Pfeil) ---------- */
+let ED=null;
+async function editPhoto(f,done){const im=await loadImg(f.orig||f.src);const W=im.naturalWidth,H=im.naturalHeight;const c=$('#edc');c.width=W;c.height=H;const g=c.getContext('2d');
+ ED={f,done,im,W,H,g,c,strokes:(f.marks||[]).map(x=>({...x,p:x.p.slice()})),col:'#e01b1b',tool:'frei',cur:null};
+ document.querySelectorAll('#ed [data-col]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.col===ED.col));document.querySelectorAll('#ed [data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===ED.tool));
+ $('#ed').classList.add('on');edDraw()}
+function edDraw(){const{g,im,W,H,strokes,cur}=ED;g.drawImage(im,0,0,W,H);const lw=Math.max(4,Math.round(Math.max(W,H)/180));
+ for(const s of cur?[...strokes,cur]:strokes){g.strokeStyle=s.col;g.lineWidth=lw;g.lineCap='round';g.lineJoin='round';g.beginPath();const p=s.p;
+  if(s.tool==='frei'){g.moveTo(p[0][0],p[0][1]);for(const q of p)g.lineTo(q[0],q[1]);g.stroke()}
+  else if(p.length>1){const[a,b]=[p[0],p[p.length-1]];
+   if(s.tool==='kreis'){g.ellipse((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(b[0]-a[0])/2+1,Math.abs(b[1]-a[1])/2+1,0,0,Math.PI*2);g.stroke()}
+   else{g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();const ang=Math.atan2(b[1]-a[1],b[0]-a[0]),hl=lw*5;g.beginPath();g.moveTo(b[0],b[1]);g.lineTo(b[0]-hl*Math.cos(ang-.45),b[1]-hl*Math.sin(ang-.45));g.moveTo(b[0],b[1]);g.lineTo(b[0]-hl*Math.cos(ang+.45),b[1]-hl*Math.sin(ang+.45));g.stroke()}}}}
+{const c=$('#edc');const pt=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*ED.W/r.width,(e.clientY-r.top)*ED.H/r.height]};
+ c.addEventListener('pointerdown',e=>{if(!ED)return;e.preventDefault();c.setPointerCapture(e.pointerId);ED.cur={col:ED.col,tool:ED.tool,p:[pt(e)]};edDraw()});
+ c.addEventListener('pointermove',e=>{if(!ED||!ED.cur)return;const q=pt(e);if(ED.cur.tool==='frei')ED.cur.p.push(q);else ED.cur.p[1]=q;edDraw()});
+ const end=()=>{if(!ED||!ED.cur)return;if(ED.cur.p.length>1)ED.strokes.push(ED.cur);ED.cur=null;edDraw()};c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+ document.querySelectorAll('#ed [data-col]').forEach(b=>b.onclick=()=>{ED.col=b.dataset.col;document.querySelectorAll('#ed [data-col]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+ document.querySelectorAll('#ed [data-tool]').forEach(b=>b.onclick=()=>{ED.tool=b.dataset.tool;document.querySelectorAll('#ed [data-tool]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+ $('#edu').onclick=()=>{ED.strokes.pop();edDraw()};
+ $('#edx').onclick=()=>{$('#ed').classList.remove('on');ED=null};
+ $('#edok').onclick=()=>{const f=ED.f;if(!f.orig)f.orig=f.src;f.marks=ED.strokes.map(x=>({...x,p:x.p.map(q=>[Math.round(q[0]),Math.round(q[1])])}));edDraw();f.src=ED.strokes.length?ED.c.toDataURL('image/jpeg',.8):f.orig;if(!ED.strokes.length){delete f.orig;delete f.marks}const d=ED.done;$('#ed').classList.remove('on');ED=null;d&&d();toast('Markierung übernommen')}}
 
 const loadImg=src=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=src});
 async function shrink(file){const max=1600;
@@ -441,7 +480,7 @@ async function makePdf(a){if(!window.jspdf){toast('PDF-Modul lädt noch, bitte n
  if(!ms.length){d.setFontSize(10);d.text('Keine Mängel festgestellt.',L,y);y+=7}
  ms.forEach((m,i)=>{d.setFontSize(10);const t=d.splitTextToSize(clean(m.text||'-'),W-12);need(12+t.length*4.6);
   d.setFont('helvetica','bold');d.text(String(i+1),L,y);d.text(d.splitTextToSize(clean(m.ort||'-'),W-62)[0],L+12,y);d.setFont('helvetica','normal');
-  d.setFontSize(9);d.setTextColor(m.status==='offen'?198:110,m.status==='offen'?40:110,m.status==='offen'?40:110);d.text(`${m.status}${m.frist?'  ·  Frist '+dch(m.frist):''}`,R,y,{align:'right'});d.setTextColor(17);
+  d.setFontSize(9);d.setTextColor(m.status==='offen'?198:110,m.status==='offen'?40:110,m.status==='offen'?40:110);d.text(clean(`${m.status}${m.fristTyp==='mbt'||m.frist?'  ·  '+fristTxt(m):''}`),R,y,{align:'right'});d.setTextColor(17);
   y+=5;d.setFontSize(10);d.text(t,L+12,y);y+=t.length*4.6+1.5;
   if(m.plan){d.setFontSize(8.5);d.setTextColor(110);d.text(clean('Plan '+m.plan.g+', Punkt '+(i+1)),L+12,y);d.setTextColor(17);y+=4.5}
   const fs=m.fotos||[];const cw=(W-12-8)/3;let x=0,rowH=0;
